@@ -85,6 +85,49 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Usuarios activos obtenidos exitosamente", filtered));
     }
 
+    @GetMapping("/by-username/{username}/access-summary")
+    @Operation(summary = "Consultar estado y permisos efectivos de un usuario por username (S2S)",
+            description = "Endpoint S2S de mínimo privilegio (scope users.read o permiso USER_VIEW) para validar delegados en ms-workflow")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> getUserAccessSummaryByUsername(
+            @PathVariable String username,
+            org.springframework.security.core.Authentication auth) {
+        boolean hasUserView = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "USER_VIEW".equals(a.getAuthority()) || "SCOPE_users.read".equals(a.getAuthority()));
+        boolean hasScopeClaim = auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt
+                && ((jwt.getClaimAsStringList("scope") != null && jwt.getClaimAsStringList("scope").contains("users.read"))
+                    || (jwt.getClaimAsString("scope") != null && java.util.Arrays.asList(jwt.getClaimAsString("scope").split(" ")).contains("users.read")));
+        if (!hasUserView && !hasScopeClaim) {
+            throw new org.springframework.security.access.AccessDeniedException("Requiere permiso USER_VIEW o scope users.read");
+        }
+
+        UserResponse user = userService.getUsers().stream()
+                .filter(u -> u.getUsername() != null && u.getUsername().equalsIgnoreCase(username.trim()))
+                .findFirst()
+                .orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(404, "Usuario no encontrado: " + username));
+        }
+
+        java.util.Set<String> authorities = new java.util.LinkedHashSet<>();
+        UserAccessContextResponse ctx = accessContextService.getAccessContext(user.getId());
+        if (ctx != null) {
+            if (ctx.getPermissions() != null) {
+                authorities.addAll(ctx.getPermissions());
+            }
+            if (ctx.getRoles() != null) {
+                authorities.addAll(ctx.getRoles());
+            }
+        }
+
+        java.util.Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("id", user.getId());
+        summary.put("username", user.getUsername());
+        summary.put("enabled", Boolean.TRUE.equals(user.getEnabled()));
+        summary.put("authorities", authorities);
+        return ResponseEntity.ok(ApiResponse.success("Resumen de acceso obtenido exitosamente", summary));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Obtener usuario por ID", description = "Retorna un usuario específico por su ID")
     @ApiResponses({
