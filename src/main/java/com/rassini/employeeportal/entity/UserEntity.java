@@ -91,4 +91,95 @@ public class UserEntity {
 
     @Column(name = "mfa_enabled_at")
     private LocalDateTime mfaEnabledAt;
+
+    /** Campos nuevos de Fortia_employees by data-gateway */
+
+    //@Id
+    @Column(name = "CLA_TRAB", nullable = false)
+    private Integer claTrab;
+
+    @Column(name = "NOM_TRAB", length = 40)
+    private String nomTrab;
+
+    @Column(name = "AP_PATERNO", length = 30)
+    private String apPaterno;
+
+    @Column(name = "AP_MATERNO", length = 30)
+    private String apMaterno;
+
+    @Column(name = "STATUS_TRAB", length = 1)
+    private String statusTrab;
+
+    @Column(name = "RFC", length = 13)
+    private String rfc;
+
+    @Column(name = "NUM_IMSS", length = 20)
+    private String numImss;
+
+    @Column(name = "FECHA_ING")
+    private LocalDateTime fechaIng;
+
+    @Column(name = "FECHA_BAJA")
+    private LocalDateTime fechaBaja;
+
+    @Column(name = "FECHA_REG")
+    private LocalDateTime fechaReg;
+
+    @Column(name = "CTA_CORREO", length = 100)
+    private String ctaCorreo;
+
+    @Column(name = "LUGAR_NAC", length = 20)
+    private String lugarNac;
+
+    @Column(name = "FECHA_NAC")
+    private LocalDateTime fechaNac;
+
+    @Column(name = "NACIONALIDAD", length = 20)
+    private String nacionalidad;
+
+    @Column(name = "SEXO", length = 1)
+    private String sexo;
+
+    @Column(name = "CALLE", length = 150)
+    private String calle;
+
+    @Column(name = "COLONIA", length = 100)
+    private String colonia;
+
+    @Column(name = "CP")
+    private Integer cp;
+
+    @Column(name = "CIUDAD", length = 25)
+    private String ciudad;
+
+    @Column(name = "ESTADO", length = 20)
+    private String estado;
+
+    @Column(name = "TELEFONO", length = 100)
+    private String telefono;
+
+    @Column(name = "CURP", length = 18)
+    private String curp;
+
+    @Column(name = "CLA_BANCO")
+    private Integer claBanco;
+
+    @Column(name = "CTA_BANCO", length = 20)
+    private String ctaBanco;
+
+    @Column(name = "BANCO_SUCURSAL", length = 25)
+    private String bancoSucursal;
+
+    @Column(name = "BANCO_PLAZA", length = 5)
+    private String bancoPlaza;
+
+    @Column(name = "FECHA_INI_DESCINF")
+    private LocalDateTime fechaIniDescinf;
+
+    @Column(name = "FECHA_ING_GRUPO")
+    private LocalDateTime fechaIngGrupo;
+
+    @Column(name = "FECHA_ULT_CAMBIO")
+    private LocalDateTime fechaUltCambio;
+
 }

@@ -6,13 +6,16 @@ import com.rassini.employeeportal.dto.request.UserRequest;
 import com.rassini.employeeportal.dto.request.UserUpdateRequest;
 import com.rassini.employeeportal.dto.response.ApiResponse;
 import com.rassini.employeeportal.dto.response.BusinessUnitResponse;
+import com.rassini.employeeportal.client.model.GatewayQueryRequest;
 import com.rassini.employeeportal.dto.request.AssignBusinessUnitsRequest;
 import com.rassini.employeeportal.dto.response.MenuResponse;
 import com.rassini.employeeportal.dto.response.RoleResponse;
 import com.rassini.employeeportal.dto.response.UserAccessContextResponse;
+import com.rassini.employeeportal.dto.response.UserLoadSummaryResponse;
 import com.rassini.employeeportal.dto.response.UserResponse;
 import com.rassini.employeeportal.service.AccessContextService;
 import com.rassini.employeeportal.service.UserService;
+import com.rassini.employeeportal.service.UserSyncService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,6 +40,7 @@ public class UserController {
 
     private final UserService userService;
     private final AccessContextService accessContextService;
+    private final UserSyncService userSyncService;
 
     @GetMapping
     @Operation(summary = "Listar usuarios", description = "Retorna todos los usuarios registrados")
@@ -208,5 +212,17 @@ public class UserController {
             @Valid @RequestBody com.rassini.employeeportal.dto.request.ChangePasswordRequest request) {
         com.rassini.employeeportal.dto.response.SimpleMessageResponse response = userService.changePassword(id, request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/query")
+    @Operation(summary = "Cargar y sincronizar usuarios desde Data Gateway",
+               description = "Ejecuta la consulta en el Data Gateway y crea o actualiza usuarios en la tabla users usando la parte anterior al '@' de CTA_CORREO como username")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Carga de usuarios procesada exitosamente"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Solicitud inválida o error reportado por el Data Gateway")
+    })
+    public ResponseEntity<ApiResponse<UserLoadSummaryResponse>> loadUsers(@Valid @RequestBody GatewayQueryRequest request) {
+        UserLoadSummaryResponse summary = userSyncService.loadUsersFromGateway(request);
+        return ResponseEntity.ok(ApiResponse.success("Carga de usuarios procesada exitosamente", summary));
     }
 }

@@ -44,3 +44,11 @@ spring:
     hibernate:
       ddl-auto: none
     show-sql: false
+
+gateway:
+  client:
+    base-url: http://localhost:8089
+    query-path: /data-gateway/api/v1/gateway/query
+    api-key: ${GATEWAY_API_KEY:local-api-key-001}
+    connect-timeout: 3s
+    read-timeout: 120s

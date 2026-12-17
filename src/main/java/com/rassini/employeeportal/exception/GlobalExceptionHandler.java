@@ -3,12 +3,14 @@ package com.rassini.employeeportal.exception;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -197,5 +199,34 @@ public class GlobalExceptionHandler {
                 .timestamp(LocalDateTime.now())
                 .build();
         return ResponseEntity.status(status).body(body);
+    }
+
+    ///////////////////
+    /// REST CLIENT
+    ///////////////////
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
+        log.warn("[HTTP] Malformed or unreadable request payload: {}", ex.getClass().getSimpleName());
+        return buildResponse(HttpStatus.BAD_REQUEST, "El cuerpo de la petición es inválido o está mal formado");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        log.warn("[HTTP] Unsupported request media type: {}", ex.getContentType());
+        return buildResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Tipo de contenido (Content-Type) no soportado");
+    }
+
+    @ExceptionHandler(GatewayException.class)
+    public ResponseEntity<ApiErrorResponse> handleGatewayException(GatewayException ex) {
+        log.warn("[GATEWAY] GatewayException: status={}, upstreamStatus={}, title={}, message={}",
+                ex.getStatus(), ex.getUpstreamStatus(), ex.getTitle(), ex.getMessage());
+        ApiErrorResponse body = ApiErrorResponse.builder()
+                .status(ex.getStatus().value())
+                .code(ex.getTitle())
+                .message(ex.getMessage())
+                .timestamp(LocalDateTime.now())
+                .build();
+        return ResponseEntity.status(ex.getStatus()).body(body);
     }
 }

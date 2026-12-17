@@ -22,6 +22,12 @@ portal:
       notices: 5
 
 app:
+  user-sync:
+    scheduler:
+      enabled: ${USER_SYNC_SCHEDULER_ENABLED:true}
+      cron: ${USER_SYNC_SCHEDULER_CRON:0 0 * * * *}
+      query-code: ${USER_SYNC_QUERY_CODE:FORTIA_EMPLOYEES}
+      page-size: ${USER_SYNC_PAGE_SIZE:100}
   security:
     jwt:
       secret: ${JWT_SECRET:CHANGE_ME_DEV_SECRET_CHANGE_ME_DEV_SECRET_123456789}
