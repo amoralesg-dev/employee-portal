@@ -1,8 +1,11 @@
 package com.rassini.employeeportal.service.impl;
 
 import com.rassini.employeeportal.dto.EmployeeGatewayRecord;
+import com.rassini.employeeportal.entity.RoleEntity;
 import com.rassini.employeeportal.entity.UserEntity;
+import com.rassini.employeeportal.exception.BusinessException;
 import com.rassini.employeeportal.mapper.GatewayEmployeeMapper;
+import com.rassini.employeeportal.repository.RoleRepository;
 import com.rassini.employeeportal.repository.UserRepository;
 import com.rassini.employeeportal.service.UserEntitySyncService.SyncBatchResult;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +16,9 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,16 +32,23 @@ class UserEntitySyncServiceImplTest {
     private UserRepository userRepository;
 
     @Mock
+    private RoleRepository roleRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     private GatewayEmployeeMapper gatewayEmployeeMapper;
     private UserEntitySyncServiceImpl service;
+    private RoleEntity defaultPortalRole;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         gatewayEmployeeMapper = new GatewayEmployeeMapper();
-        service = new UserEntitySyncServiceImpl(userRepository, gatewayEmployeeMapper, passwordEncoder);
+        UserRoleServiceImpl userRoleService = new UserRoleServiceImpl(roleRepository);
+        service = new UserEntitySyncServiceImpl(userRepository, userRoleService, gatewayEmployeeMapper, passwordEncoder);
+        defaultPortalRole = RoleEntity.builder().id(100L).code("DEFAULT_PORTAL").name("Default Portal").build();
+        when(roleRepository.findByCode("DEFAULT_PORTAL")).thenReturn(Optional.of(defaultPortalRole));
         when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$encodedRandomHash");
     }
 
@@ -47,11 +59,13 @@ class UserEntitySyncServiceImplTest {
 
         assertEquals(0, nullRes.processedRows());
         assertEquals(0, emptyRes.processedRows());
-        verifyNoInteractions(userRepository);
+        verifyNoInteractions(userRepository, roleRepository);
     }
 
     @Test
-    void syncEmployees_createsNewAndUpdatesExistingPreservingIamFields() {
+    void syncEmployees_createsNewAndUpdatesExistingPreservingIamFieldsAndAssigningDefaultRole() {
+        RoleEntity adminRole = RoleEntity.builder().id(1L).code("ADMIN").name("Admin").build();
+
         UserEntity existing = UserEntity.builder()
                 .id(10L)
                 .username("existing.user")
@@ -61,6 +75,7 @@ class UserEntitySyncServiceImplTest {
                 .forcePasswordChange(false)
                 .mfaEnabled(true)
                 .mfaSecret("enc-secret")
+                .roles(new HashSet<>(Set.of(adminRole)))
                 .build();
 
         EmployeeGatewayRecord updateRec = EmployeeGatewayRecord.builder()
@@ -106,7 +121,7 @@ class UserEntitySyncServiceImplTest {
         List<UserEntity> saved = List.copyOf(captor.getValue());
         assertEquals(3, saved.size());
 
-        // Existing user updated without touching IAM security fields
+        // Existing user updated without touching IAM security fields, keeps ADMIN and gains DEFAULT_PORTAL
         assertEquals("$2a$10$originalSecretHash", existing.getPasswordHash());
         assertTrue(existing.getMfaEnabled());
         assertEquals("enc-secret", existing.getMfaSecret());
@@ -114,19 +129,69 @@ class UserEntitySyncServiceImplTest {
         assertEquals(1001, existing.getClaTrab());
         assertEquals("CARLOS", existing.getNomTrab());
         assertNotNull(existing.getUpdatedAt());
+        assertEquals(2, existing.getRoles().size());
+        assertTrue(existing.getRoles().contains(adminRole));
+        assertTrue(existing.getRoles().contains(defaultPortalRole));
 
-        // Created active user
+        // Created active user receives DEFAULT_PORTAL
         UserEntity maria = saved.stream().filter(u -> "maria.gomez".equals(u.getUsername())).findFirst().orElseThrow();
         assertEquals("maria.gomez@rassini.com", maria.getEmail());
         assertEquals("$2a$10$encodedRandomHash", maria.getPasswordHash());
         assertTrue(maria.getEnabled());
         assertTrue(maria.getForcePasswordChange());
         assertEquals(1002, maria.getClaTrab());
+        assertEquals(Set.of(defaultPortalRole), maria.getRoles());
 
-        // Created inactive user (STATUS_TRAB = B)
+        // Created inactive user (STATUS_TRAB = B) receives DEFAULT_PORTAL
         UserEntity pedro = saved.stream().filter(u -> "pedro.ruiz".equals(u.getUsername())).findFirst().orElseThrow();
         assertFalse(pedro.getEnabled());
         assertEquals(1003, pedro.getClaTrab());
+        assertEquals(Set.of(defaultPortalRole), pedro.getRoles());
+    }
+
+    @Test
+    void syncEmployees_existingUserAlreadyWithDefaultRoleDoesNotDuplicateAndIsIdempotent() {
+        RoleEntity customRole = RoleEntity.builder().id(2L).code("HR_VIEWER").name("HR Viewer").build();
+        UserEntity existing = UserEntity.builder()
+                .id(15L)
+                .username("ana.perez")
+                .email("ana.perez@rassini.com")
+                .passwordHash("hash")
+                .roles(new HashSet<>(Set.of(defaultPortalRole, customRole)))
+                .build();
+
+        EmployeeGatewayRecord rec = EmployeeGatewayRecord.builder()
+                .rowNumber(1)
+                .claTrab(2001)
+                .nomTrab("ANA")
+                .ctaCorreo("ana.perez@rassini.com")
+                .build();
+
+        when(userRepository.findByUsernameIn(any())).thenReturn(List.of(existing));
+        when(userRepository.findByEmailIn(any())).thenReturn(List.of(existing));
+
+        // Run twice to confirm idempotency
+        service.syncEmployees(List.of(rec));
+        service.syncEmployees(List.of(rec));
+
+        assertEquals(2, existing.getRoles().size());
+        assertTrue(existing.getRoles().contains(defaultPortalRole));
+        assertTrue(existing.getRoles().contains(customRole));
+    }
+
+    @Test
+    void syncEmployees_missingDefaultPortalRoleThrowsBusinessException() {
+        when(roleRepository.findByCode("DEFAULT_PORTAL")).thenReturn(Optional.empty());
+
+        EmployeeGatewayRecord rec = EmployeeGatewayRecord.builder()
+                .rowNumber(1)
+                .claTrab(3001)
+                .ctaCorreo("new.user@rassini.com")
+                .build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.syncEmployees(List.of(rec)));
+        assertTrue(ex.getMessage().contains("DEFAULT_PORTAL"));
+        verifyNoInteractions(userRepository);
     }
 
     @Test
@@ -143,6 +208,7 @@ class UserEntitySyncServiceImplTest {
                 .username("shared")
                 .email("shared.old@rassini.com")
                 .passwordHash("hash2")
+                .roles(null)
                 .build();
 
         EmployeeGatewayRecord noCorreo = EmployeeGatewayRecord.builder()
@@ -173,9 +239,9 @@ class UserEntitySyncServiceImplTest {
         assertEquals(1, result.updatedCount());
         assertEquals(3, result.skippedCount());
         assertEquals(3, result.skippedDetails().size());
-        // Keeps previous email when target email belongs to another user
         assertEquals("shared.old@rassini.com", existingConflict.getEmail());
         assertEquals(104, existingConflict.getClaTrab());
+        assertEquals(Set.of(defaultPortalRole), existingConflict.getRoles());
         verify(userRepository).saveAll(any());
     }
 
@@ -197,7 +263,10 @@ class UserEntitySyncServiceImplTest {
         ArgumentCaptor<Collection<UserEntity>> captor = ArgumentCaptor.forClass(Collection.class);
         verify(userRepository).saveAll(captor.capture());
         assertEquals(1, captor.getValue().size());
-        assertEquals("SECOND", captor.getValue().iterator().next().getNomTrab());
+        UserEntity savedDup = captor.getValue().iterator().next();
+        assertEquals("SECOND", savedDup.getNomTrab());
+        assertEquals(1, savedDup.getRoles().size());
+        assertTrue(savedDup.getRoles().contains(defaultPortalRole));
 
         reset(userRepository);
         SyncBatchResult allSkipped = service.syncEmployees(List.of(

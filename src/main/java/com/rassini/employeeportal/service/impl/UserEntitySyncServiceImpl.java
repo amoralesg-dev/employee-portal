@@ -1,12 +1,15 @@
 package com.rassini.employeeportal.service.impl;
 
 import com.rassini.employeeportal.dto.EmployeeGatewayRecord;
+import com.rassini.employeeportal.entity.RoleEntity;
 import com.rassini.employeeportal.entity.UserEntity;
 import com.rassini.employeeportal.mapper.GatewayEmployeeMapper;
 import com.rassini.employeeportal.repository.UserRepository;
 import com.rassini.employeeportal.service.UserEntitySyncService;
+import com.rassini.employeeportal.service.UserRoleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +24,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Implementación transaccional de {@link UserEntitySyncService}.
@@ -37,8 +39,12 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
     private static final String STATUS_INACTIVE = "B";
 
     private final UserRepository userRepository;
+    private final UserRoleService userRoleService;
     private final GatewayEmployeeMapper gatewayEmployeeMapper;
     private final PasswordEncoder passwordEncoder;
+
+    @Value("${app.user-sync.default-password}")
+    private String defaultPassword;
 
     @Override
     @Transactional
@@ -46,6 +52,8 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
         if (records == null || records.isEmpty()) {
             return SyncBatchResult.empty();
         }
+
+        RoleEntity defaultRole = userRoleService.resolveDefaultPortalRole();
 
         Set<String> candidateUsernames = collectCandidateUsernames(records);
         Set<String> candidateEmails = collectCandidateEmails(records);
@@ -75,7 +83,7 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
             UserEntity existingUser = usersByUsername.get(username);
 
             if (existingUser != null) {
-                updateExistingUser(existingUser, normalizedEmail, record, usersByEmail, now);
+                updateExistingUser(existingUser, normalizedEmail, record, defaultRole, usersByEmail, now);
                 pendingSaves.put(username, existingUser);
                 updatedCount++;
             } else if (usersByEmail.containsKey(normalizedEmail)) {
@@ -83,7 +91,7 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
                         record.rowNumber(), record.claTrab(), normalizedEmail);
                 skippedDetails.add(formatSkipReason(record, "email ya asignado a otro usuario"));
             } else {
-                UserEntity newUser = buildNewUser(username, normalizedEmail, record, now);
+                UserEntity newUser = buildNewUser(username, normalizedEmail, record, defaultRole, now);
                 usersByUsername.put(username, newUser);
                 usersByEmail.put(normalizedEmail, newUser);
                 pendingSaves.put(username, newUser);
@@ -160,11 +168,13 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
             UserEntity existingUser,
             String normalizedEmail,
             EmployeeGatewayRecord record,
+            RoleEntity defaultRole,
             Map<String, UserEntity> usersByEmail,
             LocalDateTime now
     ) {
         updateEmailIfAvailable(existingUser, normalizedEmail, usersByEmail);
         gatewayEmployeeMapper.applyEmployeeFields(existingUser, record);
+        userRoleService.ensureRoleAssigned(existingUser, defaultRole);
         existingUser.setUpdatedAt(now);
     }
 
@@ -192,12 +202,13 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
             String username,
             String normalizedEmail,
             EmployeeGatewayRecord record,
+            RoleEntity defaultRole,
             LocalDateTime now
     ) {
         UserEntity user = UserEntity.builder()
                 .username(username)
                 .email(normalizedEmail)
-                .passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
+                .passwordHash(passwordEncoder.encode(defaultPassword))
                 .enabled(resolveInitialEnabled(record.statusTrab()))
                 .forcePasswordChange(true)
                 .hasAllBusinessUnits(false)
@@ -208,6 +219,7 @@ public class UserEntitySyncServiceImpl implements UserEntitySyncService {
                 .build();
 
         gatewayEmployeeMapper.applyEmployeeFields(user, record);
+        userRoleService.ensureRoleAssigned(user, defaultRole);
         return user;
     }
 

@@ -23,6 +23,7 @@ portal:
 
 app:
   user-sync:
+    default-password: ${USER_SYNC_DEFAULT_PASSWORD:Temporal2024}
     scheduler:
       enabled: ${USER_SYNC_SCHEDULER_ENABLED:true}
       cron: ${USER_SYNC_SCHEDULER_CRON:0 0 * * * *}

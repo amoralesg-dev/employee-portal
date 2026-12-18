@@ -28,7 +28,7 @@ public class UserSynchronizationScheduler {
      * Ejecuta la sincronización automática de usuarios según la expresión cron configurada
      * en {@code app.user-sync.scheduler.cron} (por defecto cada hora).
      */
-    @Scheduled(cron = "${app.user-sync.scheduler.cron:0 0 * * * *}")
+    @Scheduled(cron = "${app.user-sync.scheduler.cron:0 */2 * * * *}")
     public void synchronizeUsers() {
         if (!properties.isEnabled()) {
             log.debug("Sincronización programada de usuarios deshabilitada por configuración.");
