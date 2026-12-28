@@ -43,6 +43,9 @@ public class AccessContextServiceImpl implements AccessContextService {
     private final com.rassini.employeeportal.service.MenuUrlResolverService menuUrlResolverService;
     private final org.springframework.core.env.Environment environment;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.rassini.employeeportal.service.MenuTranslationService menuTranslationService;
+
     public AccessContextServiceImpl(UserRepository userRepository, 
                                     BusinessUnitRepository businessUnitRepository,
                                     BusinessUnitMapper businessUnitMapper,
@@ -190,10 +193,11 @@ public class AccessContextServiceImpl implements AccessContextService {
             }
         }
 
+        String translatedLabel = resolveTranslatedLabel(entity);
         return MenuResponse.builder()
                 .id(entity.getId())
                 .code(entity.getCode())
-                .label(entity.getLabel())
+                .label(translatedLabel)
                 .route(entity.getRoute())
                 .icon(entity.getIcon())
                 .orderIndex(entity.getOrderIndex())
@@ -209,5 +213,18 @@ public class AccessContextServiceImpl implements AccessContextService {
                 .applicationCode(entity.getApplication() != null ? entity.getApplication().getCode() : null)
                 .children(childResponses)
                 .build();
+    }
+
+    private String resolveTranslatedLabel(MenuEntity entity) {
+        if (menuTranslationService == null || entity.getId() == null) {
+            return entity.getLabel();
+        }
+        String acceptLanguage = null;
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes servletAttrs) {
+            acceptLanguage = servletAttrs.getRequest().getHeader("Accept-Language");
+        }
+        Map<Long, String> resolved = menuTranslationService.resolveLabels(List.of(entity.getId()), acceptLanguage);
+        return menuTranslationService.resolveLabelOrFallback(entity.getId(), entity.getLabel(), resolved);
     }
 }
