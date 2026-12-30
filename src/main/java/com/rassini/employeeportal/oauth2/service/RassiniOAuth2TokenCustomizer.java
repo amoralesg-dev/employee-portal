@@ -14,6 +14,8 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -56,10 +58,15 @@ public class RassiniOAuth2TokenCustomizer implements OAuth2TokenCustomizer<JwtEn
                 }
             }
 
+            String fullName = buildFullName(user);
+
             context.getClaims().claims(claims -> {
                 claims.put("userId", user.getId());
                 claims.put("employeeId", String.valueOf(user.getId()));
                 claims.put("email", user.getEmail());
+                if (!fullName.isEmpty()) {
+                    claims.put("fullName", fullName);
+                }
                 claims.put("roles", accessContext.getRoles() != null ? accessContext.getRoles() : List.of());
                 claims.put("permissions", accessContext.getPermissions() != null ? accessContext.getPermissions() : List.of());
                 claims.put("businessUnits", buList);
@@ -69,5 +76,13 @@ public class RassiniOAuth2TokenCustomizer implements OAuth2TokenCustomizer<JwtEn
 
             log.debug("Customized OAuth2 {} with claims for user {}", context.getTokenType().getValue(), username);
         }
+    }
+
+    private String buildFullName(UserEntity user) {
+        return Stream.of(user.getNomTrab(), user.getApPaterno(), user.getApMaterno())
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.joining(" "));
     }
 }
